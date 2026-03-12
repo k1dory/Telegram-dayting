@@ -1,0 +1,28 @@
+{
+  "name": "telegram-dating-bot",
+  "version": "1.0.0",
+  "description": "Telegram dating bot with profile viewing, likes system, and chats between users",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "dating",
+    "telegraf",
+    "sqlite"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "better-sqlite3": "^12.5.0",
+    "dotenv": "^17.2.3",
+    "telegraf": "^4.16.3"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

@@ -1,0 +1,250 @@
+const { Markup } = require('telegraf');
+const { BaseScene } = require('telegraf/scenes');
+
+const menuScene = new BaseScene('menu');
+
+// Функция для создания клавиатуры главного меню
+const getMainMenuKeyboard = () => {
+  return Markup.keyboard([
+    ['👤 Искать анкеты', '💬 Мои чаты'],
+    ['✏️ Изменить анкету', '🗑️ Удалить анкету'],
+    ['↩️ Удалить оценку', '📊 Моя статистика']
+  ]).resize();
+};
+
+// Вход в сцену - показываем главное меню
+menuScene.enter(async (ctx) => {
+  try {
+    await ctx.reply(
+      'Главное меню:\n\nВыберите действие:',
+      getMainMenuKeyboard()
+    );
+  } catch (error) {
+    console.error('Error entering menu scene:', error);
+    await ctx.reply('Произошла ошибка. Попробуйте еще раз.');
+  }
+});
+
+// Обработчик кнопки "👤 Искать анкеты"
+menuScene.hears('👤 Искать анкеты', async (ctx) => {
+  try {
+    // Проверяем, есть ли у пользователя анкета
+    const profile = await ctx.db.getProfile(ctx.from.id);
+
+    if (!profile) {
+      return await ctx.reply(
+        'У вас нет анкеты. Создайте профиль, чтобы начать поиск.',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Переходим в сцену просмотра анкет
+    await ctx.scene.enter('profileView');
+  } catch (error) {
+    console.error('Error navigating to profile view:', error);
+    await ctx.reply('Произошла ошибка при переходе к просмотру анкет.');
+  }
+});
+
+// Обработчик кнопки "💬 Мои чаты"
+menuScene.hears('💬 Мои чаты', async (ctx) => {
+  try {
+    // Получаем список активных чатов
+    const chats = await ctx.db.getUserChats(ctx.from.id);
+
+    if (!chats || chats.length === 0) {
+      return await ctx.reply(
+        'У вас пока нет активных чатов.\n\nЧтобы начать общение, ищите анкеты и ставьте лайки!',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Переходим в сцену чатов
+    await ctx.scene.enter('chat');
+  } catch (error) {
+    console.error('Error navigating to chats:', error);
+    await ctx.reply('Произошла ошибка при загрузке чатов.');
+  }
+});
+
+// Обработчик кнопки "✏️ Изменить анкету"
+menuScene.hears('✏️ Изменить анкету', async (ctx) => {
+  try {
+    // Проверяем, есть ли у пользователя анкета
+    const profile = await ctx.db.getProfile(ctx.from.id);
+
+    if (!profile) {
+      return await ctx.reply(
+        'У вас нет анкеты для редактирования.',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Переходим в сцену редактирования профиля
+    await ctx.scene.enter('editProfile');
+  } catch (error) {
+    console.error('Error navigating to edit profile:', error);
+    await ctx.reply('Произошла ошибка при переходе к редактированию анкеты.');
+  }
+});
+
+// Обработчик кнопки "🗑️ Удалить анкету"
+menuScene.hears('🗑️ Удалить анкету', async (ctx) => {
+  try {
+    // Проверяем, есть ли у пользователя анкета
+    const profile = await ctx.db.getProfile(ctx.from.id);
+
+    if (!profile) {
+      return await ctx.reply(
+        'У вас нет анкеты для удаления.',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Показываем подтверждение с inline кнопками
+    await ctx.reply(
+      '⚠️ Вы уверены, что хотите удалить свою анкету?\n\n' +
+      'Это действие нельзя будет отменить. Все ваши лайки и совпадения будут удалены.',
+      Markup.inlineKeyboard([
+        [
+          Markup.button.callback('✅ Да, удалить', 'confirm_delete_profile'),
+          Markup.button.callback('❌ Нет, отменить', 'cancel_delete_profile')
+        ]
+      ])
+    );
+  } catch (error) {
+    console.error('Error showing delete confirmation:', error);
+    await ctx.reply('Произошла ошибка. Попробуйте еще раз.');
+  }
+});
+
+// Обработчик подтверждения удаления анкеты
+menuScene.action('confirm_delete_profile', async (ctx) => {
+  try {
+    await ctx.answerCbQuery();
+
+    // Удаляем анкету пользователя
+    const deleted = await ctx.db.deleteProfile(ctx.from.id);
+
+    if (deleted) {
+      await ctx.editMessageText('✅ Ваша анкета успешно удалена.');
+      await ctx.reply(
+        'Чтобы снова начать пользоваться ботом, создайте новую анкету.',
+        Markup.removeKeyboard()
+      );
+      // Выходим из сцены меню, так как анкеты больше нет
+      await ctx.scene.leave();
+    } else {
+      await ctx.editMessageText('❌ Не удалось удалить анкету. Попробуйте позже.');
+    }
+  } catch (error) {
+    console.error('Error deleting profile:', error);
+    await ctx.answerCbQuery('Произошла ошибка при удалении анкеты.');
+  }
+});
+
+// Обработчик отмены удаления анкеты
+menuScene.action('cancel_delete_profile', async (ctx) => {
+  try {
+    await ctx.answerCbQuery('Удаление отменено');
+    await ctx.editMessageText('Удаление анкеты отменено.');
+    await ctx.reply('Главное меню:', getMainMenuKeyboard());
+  } catch (error) {
+    console.error('Error canceling deletion:', error);
+    await ctx.answerCbQuery('Произошла ошибка.');
+  }
+});
+
+// Обработчик кнопки "↩️ Удалить оценку"
+menuScene.hears('↩️ Удалить оценку', async (ctx) => {
+  try {
+    // Получаем последнюю оценку пользователя
+    const lastRating = await ctx.db.getLastRating(ctx.from.id);
+
+    if (!lastRating) {
+      return await ctx.reply(
+        'У вас нет оценок для удаления.',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Удаляем последнюю оценку
+    const deleted = await ctx.db.deleteLastRating(ctx.from.id);
+
+    if (deleted) {
+      // Получаем информацию о профиле, который был оценен
+      const ratedProfile = await ctx.db.getProfile(lastRating.ratedUserId);
+      const ratedName = ratedProfile ? ratedProfile.name : 'пользователь';
+
+      await ctx.reply(
+        `✅ Последняя оценка удалена.\n\n` +
+        `Профиль: ${ratedName}\n` +
+        `Оценка: ${lastRating.liked ? '👍 Лайк' : '👎 Дизлайк'}`,
+        getMainMenuKeyboard()
+      );
+    } else {
+      await ctx.reply(
+        '❌ Не удалось удалить оценку. Попробуйте позже.',
+        getMainMenuKeyboard()
+      );
+    }
+  } catch (error) {
+    console.error('Error deleting last rating:', error);
+    await ctx.reply('Произошла ошибка при удалении оценки.');
+  }
+});
+
+// Обработчик кнопки "📊 Моя статистика"
+menuScene.hears('📊 Моя статистика', async (ctx) => {
+  try {
+    // Проверяем, есть ли у пользователя анкета
+    const profile = await ctx.db.getProfile(ctx.from.id);
+
+    if (!profile) {
+      return await ctx.reply(
+        'У вас нет анкеты. Создайте профиль, чтобы увидеть статистику.',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Получаем статистику пользователя
+    const stats = await ctx.db.getUserStats(ctx.from.id);
+
+    if (!stats) {
+      return await ctx.reply(
+        'Не удалось загрузить статистику.',
+        getMainMenuKeyboard()
+      );
+    }
+
+    // Формируем сообщение со статистикой
+    const statsMessage =
+      `📊 Ваша статистика:\n\n` +
+      `👍 Лайков поставлено: ${stats.likesGiven || 0}\n` +
+      `💖 Лайков получено: ${stats.likesReceived || 0}\n` +
+      `💫 Взаимных симпатий: ${stats.matches || 0}\n` +
+      `👎 Дизлайков поставлено: ${stats.dislikesGiven || 0}\n` +
+      `📝 Просмотров анкет: ${stats.profileViews || 0}\n` +
+      `💬 Активных чатов: ${stats.activeChats || 0}`;
+
+    await ctx.reply(statsMessage, getMainMenuKeyboard());
+  } catch (error) {
+    console.error('Error showing statistics:', error);
+    await ctx.reply('Произошла ошибка при загрузке статистики.');
+  }
+});
+
+// Обработчик команды /menu для возврата в главное меню
+menuScene.command('menu', async (ctx) => {
+  await ctx.reply('Главное меню:', getMainMenuKeyboard());
+});
+
+// Обработчик неизвестных сообщений
+menuScene.on('text', async (ctx) => {
+  await ctx.reply(
+    'Пожалуйста, используйте кнопки меню для навигации.',
+    getMainMenuKeyboard()
+  );
+});
+
+module.exports = menuScene;
